@@ -1,5 +1,6 @@
 """Offline v3.8 regression. Uses existing sample data and off-screen test windows."""
 
+from atlas_images import read_bgr
 from pathlib import Path
 import time, runpy
 from PyQt6.QtCore import Qt, QPoint
@@ -117,7 +118,7 @@ try:
     assert dlg.layout_data == normalize({})
     dlg.reject()
     w.setcatalog({235: (collect(i, allmaps[235])[1], 5)})
-    rgb = cv2.cvtColor(cv2.imread(str(ROOT / "samples/235.jpg")), cv2.COLOR_BGR2RGB)
+    rgb = cv2.cvtColor(read_bgr(str(ROOT / "samples/235.jpg")), cv2.COLOR_BGR2RGB)
     r.read(rgb, 12)
     r.read(rgb, 13)
     now = time.monotonic()

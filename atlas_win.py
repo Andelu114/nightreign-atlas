@@ -8,6 +8,7 @@ from PyQt6.QtGui import QGuiApplication
 import numpy as np, cv2, mss
 from atlas_core import Reader, make_pins, ID
 import atlas_runes as runes
+import atlas_hall as hall
 from atlas_routes import collect
 from atlas_vision import Banner, Battle, candidates
 from atlas_companion import DayVotes
@@ -182,6 +183,7 @@ class ViewButton:
 
 
 class Scan(QThread):
+    presence = pyqtSignal(object)
     balance = pyqtSignal(object)
     stream = pyqtSignal(object)
     scenes = pyqtSignal(object)
@@ -201,6 +203,7 @@ class Scan(QThread):
         self.wallet = threading.Event()
         self.heartbeat = time.monotonic()
         self.ready = False
+        self.monitor_hall = True
 
     def run(self):
         try:
@@ -214,6 +217,7 @@ class Scan(QThread):
                 logging.exception("Partial route catalog, map scanning remains available")
             self.ready = True
             self.scenes.emit(catalog)
+            table = hall.Roundtable()
             banner = Banner()
             battle = Battle()
             votes = DayVotes()
@@ -242,6 +246,9 @@ class Scan(QThread):
                                 battle = Battle()
                             if self.recheck.is_set():
                                 self.recheck.clear()
+                                if table.inside:
+                                    self.presence.emit((time.monotonic(), False))
+                                table = hall.Roundtable()
                                 self.wake.set()
                                 active = False
                                 last_probe = -100.0
@@ -256,6 +263,7 @@ class Scan(QThread):
                             if not client or self.paused.is_set() or self.suspend.is_set():
                                 had_focus = old is not None
                                 if had_focus:
+                                    table.interrupt()
                                     wallet_filter = runes.StableWallet()
                                     self.balance.emit(None)
                                     if reader.tracker and reader.closed is None:
@@ -283,7 +291,33 @@ class Scan(QThread):
                             x, y, n = reg
                             tic = time.monotonic()
                             demand = self.demand.is_set()
-                            # In continuous mode read only two tiny HUD rectangles.
+                            # Demand mode never samples outside View. While the Murk
+                            # counter is visible we need only this small wake-up probe.
+                            if demand and table.inside:
+                                table = hall.Roundtable()
+                                self.presence.emit((tic, False))
+                            if self.monitor_hall and not demand:
+                                if tic >= table.next:
+                                    counter = runes.crop(camera, client, hall.BOX)
+                                    if foreground() != client:
+                                        table.interrupt()
+                                        continue
+                                    if table.see(hall.at_table(counter), tic):
+                                        if table.inside:
+                                            reader.reset()
+                                            votes = DayVotes()
+                                            battle = Battle()
+                                            wallet_filter = runes.StableWallet()
+                                            active = quiet = False
+                                            until = 0.0
+                                            last_probe = last_banner = next_wallet = -100.
+                                            last_match = None
+                                            self.wake.clear()
+                                        self.presence.emit((tic, table.inside))
+                                if table.inside:
+                                    self.msleep(max(20, min(190, int(1000 * (table.next - tic)))))
+                                    continue
+                            # In continuous mode read the two wallet HUD rectangles.
                             # Reset across disabled periods; never confirm a pre-pause value.
                             if demand or not self.wallet.is_set():
                                 if next_wallet != -100:
@@ -301,6 +335,9 @@ class Scan(QThread):
                                         continue
                                     raw, status = runes.read_status(left, right)
                                     value = wallet_filter.observe(raw, tic)
+                                    if raw and table.pending is None:
+                                        # Confirmed expedition HUD makes an extra grab unnecessary.
+                                        table.next = tic + 0.70
                                     if raw and not value:
                                         status = "核对数字中"
                                     samples += 1

@@ -1,5 +1,6 @@
 """Offline checks for the fixed Noklateo encounters and the overlay."""
 
+from atlas_images import read_bgr
 import os, runpy
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication
@@ -32,7 +33,7 @@ w.scan.suspend.set()
 try:
     w.prefs.update(on=True, boss=True, route=False, density=0, size=100)
     rgb = cv2.cvtColor(
-        cv2.resize(cv2.imread(str(ROOT / "samples/235.jpg")), (750, 750)), cv2.COLOR_BGR2RGB
+        cv2.resize(read_bgr(str(ROOT / "samples/235.jpg")), (750, 750)), cv2.COLOR_BGR2RGB
     )
     w.cachemap((235, rgb))
     w.updateLive(("已定位", None, None, [(235, city)], 235))

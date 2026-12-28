@@ -4,12 +4,17 @@ import os, sys, json, logging, time, traceback
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
+VERSION = "3.9.0"
 ROOT = Path(__file__).resolve().parent
-os.environ.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="2", NROH_DATA_DIR=str(ROOT / "local"))
+os.environ.update(
+    OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="2", NROH_DATA_DIR=str(ROOT / "local")
+)
 logging.basicConfig(
     level=logging.WARNING,
     handlers=[
-        RotatingFileHandler(ROOT / "atlas.log", maxBytes=256000, backupCount=1, encoding="utf-8")
+        RotatingFileHandler(
+            ROOT / "atlas.log", maxBytes=256000, backupCount=1, encoding="utf-8"
+        )
     ],
     format="%(asctime)s %(levelname)s %(message)s",
 )
@@ -42,6 +47,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtNetwork import QLocalSocket, QLocalServer
 from atlas_live import Run, RouteJob
+from atlas_coop import CoOp
 from atlas_duo import clock
 from atlas_tide import tide, TideHud, WalletHud, PHASES
 from atlas_view import Preview, Layer, make_icon, LAYERS, COLORS
@@ -57,9 +63,10 @@ from PyQt6.QtGui import QPixmap, QImage
 KEYS = {
     "treasure": "Shift+F7",
     "bugs": "Shift+F8",
-    "voice": "F2",
-    "finder": "F3",
-    "wallet": "F4",
+    "sync": "Ctrl+F11",
+    "voice": "Ctrl+F7",
+    "finder": "Ctrl+F8",
+    "wallet": "Ctrl+F9",
     "timer": "F5",
     "on": "F6",
     "skip": "F10",
@@ -69,14 +76,20 @@ KEYS = {
     "details": "F9",
     "key": "Shift+F9",
     "night": "Shift+F1",
-    "heal": "Shift+F2",
-    "boss": "Shift+F3",
-    "site": "Shift+F4",
+    "heal": "Ctrl+F5",
+    "boss": "Ctrl+F6",
+    "site": "Ctrl+F10",
     "again": "Shift+F5",
     "next": "Shift+F6",
 }
-ROUTE = {"route": "推荐路线", "day": "切换天数", "details": "游戏内清单", "key": "允许一座监牢"}
+ROUTE = {
+    "route": "推荐路线",
+    "day": "切换天数",
+    "details": "游戏内清单",
+    "key": "允许一座监牢",
+}
 ACTIONS = {
+    "sync": "暂停或恢复助手计时",
     "voice": "中文语音",
     "finder": "副屏找钥匙",
     "wallet": "升级卢恩提示",
@@ -91,6 +104,7 @@ ACTIONS = {
 }
 PATH = ROOT / "preferences-v38.json"
 DEFAULTS = {
+    "follow_f4": True,
     "positions": {},
     "panel": [],
     "brief": True,
@@ -115,7 +129,10 @@ DEFAULTS = {
     **dict.fromkeys(LAYERS, True),
 }
 CHOICES = [
-    mod + "F" + str(key) for mod in ("", "Ctrl+", "Shift+", "Ctrl+Shift+") for key in range(1, 12)
+    mod + "F" + str(key)
+    for mod in ("", "Ctrl+", "Shift+", "Ctrl+Shift+")
+    for key in range(1, 12)
+    if key not in (2, 3, 4)
 ]
 
 
@@ -143,15 +160,25 @@ def load():
         for key, val in p.items():
             if type(v.get(key)) == type(val):
                 p[key] = v[key]
-        k = v.get("keys", {})
-        k = {name: k.get(name, combo) for name, combo in KEYS.items()}
-        for added in ("timer", "wallet", "voice", "finder", "treasure", "bugs"):
-            if added not in v.get("keys", {}) and k[added] in [
-                combo for name, combo in k.items() if name != added
-            ]:
-                k[added] = next(c for c in CHOICES if c not in k.values())
-        if all(k.get(key) in CHOICES for key in keys) and len(set(k.values())) == len(keys):
-            keys.update(k)
+        # Preserve other custom mappings. No modifier combination owns F2/F3/F4.
+        prior = v.get("keys", {})
+        mapped = {}
+        for name in KEYS:
+            combo = prior.get(name)
+            if combo in CHOICES and combo not in mapped.values():
+                mapped[name] = combo
+        for name, default in KEYS.items():
+            if name not in mapped:
+                mapped[name] = (
+                    default
+                    if default not in mapped.values()
+                    else next(
+                        c
+                        for c in CHOICES
+                        if c not in mapped.values() and c not in KEYS.values()
+                    )
+                )
+        keys.update(mapped)
     except Exception:
         pass
     p.update(on=True, day=0, key=False)
@@ -219,6 +246,7 @@ class Panel(QWidget):
         self.confirmed = False
         self.family = None
         self.min_capture = -1
+        self.in_hall = False
         self.user_choice = None
         self.run = Run()
         self.catalog = {}
@@ -261,7 +289,9 @@ class Panel(QWidget):
         self.map_info = label("等待全图")
         self.route_toggle = btn("", lambda: self.action("route"))
         self.route_toggle.setCheckable(True)
-        self.route_toggle.setToolTip("关闭后停止路线计算和战斗识别，保留地图、定位和所有常规标记。")
+        self.route_toggle.setToolTip(
+            "关闭后停止路线计算和战斗识别，保留地图、定位和所有常规标记。"
+        )
         self.recover = btn("重新识别", lambda: self.action("again"))
         self.hot = Keys(self.action)
         self.qt.installNativeEventFilter(self.hot)
@@ -273,10 +303,15 @@ class Panel(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(23, 20, 23, 19)
         root.setSpacing(14)
+        self.manager_button = btn("无缝联机管理", lambda: self.coop.show())
+        self.manager_button.setStyleSheet(
+            "color:#a3ecdc;border-color:#40746e;background:#1b393c"
+        )
+        self.coop = CoOp(self, ROOT)
         self.budget = QComboBox()
         self.budget.addItems(["持续识别", "仅开图识别"])
         self.budget.setToolTip(
-            "持续模式会在游戏前台检测等级、余额和地图。仅开图时由 Xbox View 键唤醒，停用卢恩、战斗与 DAY 自动识别。"
+            "持续识别会在圆桌厅堂自动清空上一局并待机。仅开图识别由 Xbox View 键唤醒，停用圆桌、卢恩、战斗与 DAY 自动识别。"
         )
         self.budget.setCurrentIndex(int(self.prefs["demand"]))
         if self.prefs["demand"]:
@@ -285,11 +320,12 @@ class Panel(QWidget):
         root.addLayout(
             row(
                 label("随动地图", "title"),
-                label("3.8.2"),
+                label(VERSION),
                 self.route_toggle,
                 self.budget,
                 btn("图层与按键", lambda: self.settings.exec()),
                 btn("布局", self.edit_layout),
+                self.manager_button,
                 btn("新一局", self.begin),
                 None,
                 self.state,
@@ -309,10 +345,14 @@ class Panel(QWidget):
         self.city = btn("放大隐城", lambda: self.preview.transform(*self.zoom_area))
         self.skip_sites = set()
         self.altkey = btn("换一处", self.next_key_site)
-        self.altkey.setToolTip("如果这里没有钥匙，试试另外一个据点。不会影响路线或击败记录。")
+        self.altkey.setToolTip(
+            "如果这里没有钥匙，试试另外一个据点。不会影响路线或击败记录。"
+        )
         self.altkey.setFixedWidth(92)
         self.altkey.hide()
-        self.city.setToolTip("在副屏查看隐城及周边固定首领。位置仅供参考，按 1× 回全图。")
+        self.city.setToolTip(
+            "在副屏查看隐城及周边固定首领。位置仅供参考，按 1× 回全图。"
+        )
         self.city.hide()
         self.voice_toggle = btn("语音", lambda: self.action("voice"))
         self.voice_toggle.setCheckable(True)
@@ -335,7 +375,13 @@ class Panel(QWidget):
         self.zoomLabel = label("1.00 ×", "state")
         self.location = label("打开地图并保持玩家图标可见", "state")
         left.addLayout(
-            row(label("战术地图", "section"), self.source, self.confirm_map, None, self.location)
+            row(
+                label("战术地图", "section"),
+                self.source,
+                self.confirm_map,
+                None,
+                self.location,
+            )
         )
         left.addWidget(self.intel_bar)
         left.addWidget(self.preview, 1)
@@ -348,7 +394,10 @@ class Panel(QWidget):
                 self.zoomLabel,
                 self.city,
                 None,
-                *[btn(f"{z}×", lambda _, z=z: self.preview.zoom(z)) for z in (1, 2, 3, 5)],
+                *[
+                    btn(f"{z}×", lambda _, z=z: self.preview.zoom(z))
+                    for z in (1, 2, 3, 5)
+                ],
             )
         )
         self.timertext = label("等待 DAY 横幅或首次定位", "state")
@@ -356,14 +405,19 @@ class Panel(QWidget):
         self.timer_toggle = btn("", lambda: self.action("timer"))
         self.timer_toggle.setCheckable(True)
         self.timer_toggle.setToolTip("开关游戏右上角的缩圈倒计时。关图后继续计时。")
+        self.pause_button = btn("暂停计时", lambda: self.toggle_clock("手动"))
+        self.pause_button.setCheckable(True)
         self.first_toggle = btn("首圈内点", lambda: self.action("first"))
         self.first_toggle.setCheckable(True)
-        self.first_toggle.setToolTip("第一天标出首圈内的第一夜首领位置。首圈边界以游戏白圈为准。")
+        self.first_toggle.setToolTip(
+            "第一天标出首圈内的第一夜首领位置。首圈边界以游戏白圈为准。"
+        )
         left.addLayout(
             row(
                 self.timer_toggle,
                 self.tide_label,
                 None,
+                self.pause_button,
                 self.first_toggle,
                 btn("校时", self.align_dialog),
             )
@@ -377,7 +431,9 @@ class Panel(QWidget):
             "自动识别不清晰时，可以输入等级和余额核算升级差额。不会修改识别结果。"
         )
         self.last_balance = None
-        left.addLayout(row(label("卢恩", "section"), self.wallet_status, None, self.manual))
+        left.addLayout(
+            row(label("卢恩", "section"), self.wallet_status, None, self.manual)
+        )
         self.eventtext = label("全图停留 1 秒，定位后自动重算")
         self.color = QComboBox()
         self.color.addItems(["自动", "蓝", "绿", "红", "灰"])
@@ -427,7 +483,9 @@ class Panel(QWidget):
         box = QVBoxLayout(side)
         box.setContentsMargins(18, 16, 18, 16)
         box.setSpacing(5)
-        box.addLayout(row(label("地图图层", "section"), None, btn("快捷键", self.editkeys)))
+        box.addLayout(
+            row(label("地图图层", "section"), None, btn("快捷键", self.editkeys))
+        )
         for name in LAYERS:
             b = btn("", lambda _, n=name: self.action(n))
             b.setProperty("feature", True)
@@ -447,7 +505,9 @@ class Panel(QWidget):
         box.addWidget(self.wallet_button)
         box.addSpacing(3)
         self.mode = QComboBox()
-        self.mode.addItems(["自动 · 放大后增加据点", "精简 · 只看重点", "详细 · 显示全部类别"])
+        self.mode.addItems(
+            ["自动 · 放大后增加据点", "精简 · 只看重点", "详细 · 显示全部类别"]
+        )
         self.mode.setCurrentIndex(self.prefs["density"])
         self.mode.currentIndexChanged.connect(lambda v: self.change("density", v))
         box.addWidget(self.mode)
@@ -492,12 +552,15 @@ class Panel(QWidget):
         self.menu.addAction("打开随动地图", self.restore)
         self.menu.addAction("显示 / 隐藏全部", lambda: self.action("on"))
         self.menu.addAction("开关路线推荐", lambda: self.action("route"))
+        self.menu.addAction("无缝联机管理", self.coop.show)
         self.menu.addAction("重新识别", lambda: self.action("again"))
         self.menu.addSeparator()
         self.menu.addAction("退出", self.stop)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(
-            lambda r: self.restore() if r == QSystemTrayIcon.ActivationReason.Trigger else None
+            lambda r: self.restore()
+            if r == QSystemTrayIcon.ActivationReason.Trigger
+            else None
         )
         if not testing:
             self.tray.show()
@@ -510,6 +573,11 @@ class Panel(QWidget):
         self.guard = QTimer(self)
         self.guard.timeout.connect(self.check)
         self.guard.start(85)
+        self.f4watch = QTimer(self)
+        self.f4watch.setTimerType(Qt.TimerType.PreciseTimer)
+        self.f4watch.timeout.connect(self.follow_pause)
+        if not testing:
+            self.coop.render()
         self.start_scan()
 
     def apply_positions(self):
@@ -588,7 +656,9 @@ class Panel(QWidget):
 
     def place_extras(self, client):
         brief = self.prefs["brief"] and self.confirmed and self.intel
-        plan = self.layer.plan if self.prefs["details"] and self.prefs["route"] else None
+        plan = (
+            self.layer.plan if self.prefs["details"] and self.prefs["route"] else None
+        )
         for widget, state in (
             (self.card, self.card_text if brief else None),
             (self.list_hud, (plan, self.prefs["day"]) if plan else None),
@@ -603,12 +673,18 @@ class Panel(QWidget):
             return
         g = self.normalGeometry() if self.isMaximized() else self.geometry()
         if g.isValid():
-            self.prefs["panel"] = [self.screen().name(), *g.getRect(), self.isMaximized()]
+            self.prefs["panel"] = [
+                self.screen().name(),
+                *g.getRect(),
+                self.isMaximized(),
+            ]
             self.save()
 
     def place_panel(self, qt):
         screens = qt.screens()
-        screen = next((s for s in screens if s != qt.primaryScreen()), qt.primaryScreen())
+        screen = next(
+            (s for s in screens if s != qt.primaryScreen()), qt.primaryScreen()
+        )
         b = screen.availableGeometry()
         h = min(b.height() - 86, 990)
         self.resize(min(b.width() - 48, h + 255), h)
@@ -640,6 +716,8 @@ class Panel(QWidget):
             scan.routing.set()
         if self.prefs["wallet"] and not self.testing and not self.prefs["demand"]:
             scan.wallet.set()
+        scan.monitor_hall = not self.testing
+        scan.presence.connect(self.on_presence)
         scan.balance.connect(self.show_wallet)
         scan.matched.connect(self.cachemap)
         scan.scenes.connect(self.setcatalog)
@@ -648,7 +726,7 @@ class Panel(QWidget):
         scan.start()
         if not self.testing:
             logging.warning(
-                "Atlas 3.8.2 scan started, route=%s, demand=%s",
+                f"Atlas {VERSION} scan started, route=%s, demand=%s",
                 self.prefs["route"],
                 self.prefs["demand"],
             )
@@ -666,12 +744,22 @@ class Panel(QWidget):
             self.state.setText("采集无响应 · 请重启助手")
             return
         logging.warning(
-            "Restarting scanner after %.1fs, running=%s", now - scan.heartbeat, scan.isRunning()
+            "Restarting scanner after %.1fs, running=%s",
+            now - scan.heartbeat,
+            scan.isRunning(),
         )
         scan.requestInterruption()
-        for signal in (scan.matched, scan.scenes, scan.stream, scan.data, scan.balance):
+        for signal in (
+            scan.matched,
+            scan.scenes,
+            scan.stream,
+            scan.data,
+            scan.balance,
+            scan.presence,
+        ):
             signal.disconnect()
         self.retired.append(scan)
+        self.on_presence((now, False))
         self.scan = Scan()
         self.live = None
         self.state.setText("正在恢复识别")
@@ -691,7 +779,9 @@ class Panel(QWidget):
             amount.setValue(self.last_balance.runes)
         for i, (name, spin) in enumerate([("当前等级", level), ("持有卢恩", amount)]):
             spin.setMinimumWidth(175)
-            spin.setStyleSheet("QSpinBox{background:#213541;padding:7px;border-radius:4px;}")
+            spin.setStyleSheet(
+                "QSpinBox{background:#213541;padding:7px;border-radius:4px;}"
+            )
             layout.addWidget(label(name), i, 0)
             layout.addWidget(spin, i, 1)
         result = label("", "state")
@@ -706,9 +796,41 @@ class Panel(QWidget):
         layout.addWidget(btn("关闭", dlg.accept), 3, 0, 1, 2)
         dlg.exec()
 
+    def on_presence(self, data):
+        if isinstance(self.sender(), Scan) and self.sender() is not self.scan:
+            return
+        at, inside = data
+        if inside == self.in_hall:
+            return
+        self.in_hall = self.preview.in_hall = inside
+        if inside:
+            self.min_capture = max(at, self.min_capture)
+            self.clear()
+            self.card.hide()
+            self.list_hud.hide()
+            self.hud.hide()
+            self.routehead.setText("待机")
+            self.eventtext.setText("等待下一次远征")
+            self.eventtext.setToolTip("")
+            self.guide.setToolTip("")
+            self.undobtn.setEnabled(False)
+            self.skipbtn.setEnabled(False)
+        else:
+            self.source.setText("等待全图")
+            self.state.setText("等待远征" if self.prefs["on"] else "已暂停")
+            self.refresh()
+        self.preview.update()
+        self.tick()
+        if not self.testing:
+            logging.warning(
+                "Roundtable %s", "entered, expedition cleared" if inside else "left"
+            )
+
     def wallet_idle(self):
         if not self.prefs["on"]:
             return "已暂停"
+        if self.in_hall:
+            return "圆桌待机"
         if not self.prefs["wallet"]:
             return "提示已关闭  ·  " + self.keys["wallet"]
         if self.prefs["demand"]:
@@ -759,7 +881,9 @@ class Panel(QWidget):
             logging.warning("New expedition: confirmed level reset")
             return
         self.last_balance = value
-        self.wallet_status.setText(f"Lv.{value.level}   ·   {value.runes:,}   /   {value.text}")
+        self.wallet_status.setText(
+            f"Lv.{value.level}   ·   {value.runes:,}   /   {value.text}"
+        )
         self.wallet_hud.display(value, client, logical)
 
     def check(self):
@@ -798,7 +922,9 @@ class Panel(QWidget):
         self.catalog = catalog
         self.state.setText("等待游戏前台")
         if not self.testing:
-            logging.warning("Scanner ready, routes=%d, hotkey conflicts=%s", len(catalog), self.bad)
+            logging.warning(
+                "Scanner ready, routes=%d, hotkey conflicts=%s", len(catalog), self.bad
+            )
 
     def capture_mode(self, index):
         if index:
@@ -810,7 +936,44 @@ class Panel(QWidget):
         self.change("demand", bool(index))
         self.statusnote()
 
+    def follow_pause(self):
+        # F4 stays entirely with the game. Ignore autorepeat and modifier chords.
+        if self.coop.mode != "无缝联机" or not self.prefs["follow_f4"]:
+            return
+        down = bool(u.GetAsyncKeyState(0x73) & 0x8000)
+        eligible = (
+            down
+            and not self.coop.edge.down
+            and not self.in_hall
+            and bool(foreground())
+            and not any(
+                u.GetAsyncKeyState(k) & 0x8000 for k in (0x10, 0x11, 0x12, 0x5B, 0x5C)
+            )
+        )
+        if self.coop.edge.sample(down, eligible):
+            self.toggle_clock("本机 F4")
+
+    def toggle_clock(self, source):
+        now = time.monotonic()
+        if self.in_hall or not self.run.toggle_pause(now):
+            self.update_tide(now)
+            return
+        if self.run.pause_at is not None:
+            self.speaker.stop()
+            self.cues.queue.clear()
+            if self.job:
+                self.job.cancel.set()
+                self.job = None
+        if not self.testing:
+            logging.warning(
+                "Atlas clock paused=%s via %s", self.run.pause_at is not None, source
+            )
+        self.update_tide(now)
+        self.tick()
+
     def align_dialog(self):
+        if self.in_hall:
+            return
         dlg = QDialog(self)
         dlg.setWindowTitle("缩圈校时")
         layout = QVBoxLayout(dlg)
@@ -851,6 +1014,8 @@ class Panel(QWidget):
         dlg.deleteLater()
 
     def align_time(self, elapsed):
+        if self.in_hall:
+            return
         now = time.monotonic()
         self.run.setday(self.run.day, now, "手动")
         self.run.calibrate(elapsed - self.run.elapsed(now), now)
@@ -858,10 +1023,21 @@ class Panel(QWidget):
         self.update_tide(now)
 
     def update_tide(self, now):
-        normal = self.prefs["on"]
+        normal = self.prefs["on"] and not self.in_hall
         r = self.run
         state = tide(r, now) if normal else None
-        if not normal:
+        paused = r.pause_at is not None
+        self.pause_button.setEnabled(paused or bool(state))
+        self.pause_button.setChecked(paused)
+        self.pause_button.setText("恢复计时" if paused else "暂停计时")
+        self.pause_button.setToolTip(
+            "只调整助手计时，快捷键 "
+            + self.keys["sync"]
+            + "。本机房主按 F4 时可自动跟随。"
+        )
+        if self.in_hall and self.prefs["on"]:
+            msg = "圆桌待机"
+        elif not normal:
             msg = "已暂停显示"
         elif r.day3:
             msg = "DAY 3  ·  夜王战"
@@ -872,9 +1048,13 @@ class Panel(QWidget):
             msg = f"DAY {r.day + 1}  ·  夜间首领"
         else:
             msg = "等待首次识图" if self.prefs["demand"] else "等待 DAY 横幅或首次识图"
+        if paused and normal:
+            msg = "已暂停  ·  " + msg
         if self.tide_label.text() != msg:
             self.tide_label.setText(msg)
-        first = bool(self.prefs["first"] and state and state.day == 1 and state.phase < 2)
+        first = bool(
+            self.prefs["first"] and state and state.day == 1 and state.phase < 2
+        )
         if first != self.layer.first:
             self.layer.first = self.preview.first = first
             self.layer.update()
@@ -883,7 +1063,7 @@ class Panel(QWidget):
         self.hud.display(state, foreground() if show else None, logical)
 
     def correct(self, delta):
-        if not self.run.starts:
+        if self.in_hall or not self.run.starts:
             return
         self.run.calibrate(delta, time.monotonic())
         self.update_tide(time.monotonic())
@@ -916,6 +1096,7 @@ class Panel(QWidget):
         self.wallet_time = -100
         self.wallet_status.setText(self.wallet_idle())
         self.run = Run()
+        self.index = 0
         self.run.which = self.color.currentText()
         self.seed = None
         self.born = None
@@ -935,6 +1116,8 @@ class Panel(QWidget):
 
     def begin(self):
         self.min_capture = time.monotonic()
+        if self.in_hall:
+            self.on_presence((self.min_capture, False))
         self.clear()
         self.scan.recheck.set()
 
@@ -946,7 +1129,9 @@ class Panel(QWidget):
             self.run.fight = False
             return
         now, t, spots, event, day, current = data
-        if (self.sender() is self.scan and now < self.min_capture) or time.monotonic() - now > 1.5:
+        if (
+            self.sender() is self.scan and now < self.min_capture
+        ) or time.monotonic() - now > 1.5:
             return
         if day == 1:
             self.min_capture = now
@@ -959,11 +1144,18 @@ class Panel(QWidget):
             self.prefs["day"] = day - 1
             self.syncplan()
         if day == 3:
+            self.run.resume(now)
             self.run.day3 = True
             self.syncplan()
         if current is not None and self.seed is not None:
             self.preview.base = QPixmap.fromImage(
-                QImage(current.data, 750, 750, current.strides[0], QImage.Format.Format_RGB888)
+                QImage(
+                    current.data,
+                    750,
+                    750,
+                    current.strides[0],
+                    QImage.Format.Format_RGB888,
+                )
             )
             self.preview.update()
         if t:
@@ -974,7 +1166,9 @@ class Panel(QWidget):
             return
         if t and spots is not None:
             self.run.point(spots, t, now)
-            self.ambiguous = len(spots) > 1 and self.run.which == "自动" and not self.run.lock
+            self.ambiguous = (
+                len(spots) > 1 and self.run.which == "自动" and not self.run.lock
+            )
         if self.prefs["route"] and self.run.base:
             self.run.combat(event, now)
         self.tick()
@@ -996,7 +1190,12 @@ class Panel(QWidget):
         self.update_finder()
 
     def update_finder(self):
-        enabled = self.prefs["finder"] and self.prefs["on"] and not self.run.day3
+        enabled = (
+            self.prefs["finder"]
+            and self.prefs["on"]
+            and not self.run.day3
+            and not self.in_hall
+        )
         choice = None
         if enabled:
             r = self.run
@@ -1008,7 +1207,9 @@ class Panel(QWidget):
                 if not pos and r.base:
                     pos = r.base["days"][r.day][0]["xy"]
                     source = "落点估算" if not r.day else "第一夜位置估算"
-                choice = key_detour(self.preview.pins, pos, r.day, set(r.done) | self.skip_sites)
+                choice = key_detour(
+                    self.preview.pins, pos, r.day, set(r.done) | self.skip_sites
+                )
                 if not choice and self.skip_sites:
                     self.skip_sites.clear()
                     choice = key_detour(self.preview.pins, pos, r.day, r.done)
@@ -1026,6 +1227,8 @@ class Panel(QWidget):
             self.preview.update()
 
     def update_voice(self, now):
+        if self.run.pause_at is not None:
+            return
         ready = self.prefs["voice"] and self.prefs["on"] and not self.testing
         active = ready and bool(foreground())
         if not active:
@@ -1058,6 +1261,14 @@ class Panel(QWidget):
                 self.game_handle = None
                 self.begin()
                 logging.warning("Game window closed, reset expedition")
+        s = self.run
+        if self.in_hall and self.prefs["on"]:
+            self.state.setText("圆桌厅堂 · 待机")
+            self.map_info.setText("低频检测中")
+            self.source.setText("")
+            self.timertext.setText("等待出发")
+            self.location.setText("已清空上一局")
+            return
         self.update_finder()
         self.update_voice(now)
         self.update_tide(now)
@@ -1080,7 +1291,11 @@ class Panel(QWidget):
             self.preview.player = s.pos
             self.preview.fresh = fresh
             self.preview.update()
-        if s.day3:
+        if s.pause_at is not None:
+            self.timertext.setText(
+                f"DAY {s.day + 1}   /   已暂停   ·   距夜幕 {clock(max(0, 840 - s.elapsed(now)))}"
+            )
+        elif s.day3:
             self.timertext.setText("DAY 3   /   夜王战")
         elif s.day in s.starts:
             sec = s.elapsed(now)
@@ -1093,7 +1308,11 @@ class Panel(QWidget):
             )
         if s.pos:
             self.location.setText(
-                (f"{s.lock}色 · 正在定位" if fresh else f"{s.lock}色 · {int(age)} 秒前定位")
+                (
+                    f"{s.lock}色 · 正在定位"
+                    if fresh
+                    else f"{s.lock}色 · {int(age)} 秒前定位"
+                )
                 + f"     {s.pos[0]} , {s.pos[1]}"
             )
         else:
@@ -1136,7 +1355,7 @@ class Panel(QWidget):
             r.plan = None
             self.publish(None)
             return
-        if not self.prefs["on"]:
+        if not self.prefs["on"] or r.pause_at is not None:
             return
         now = time.monotonic()
         try:
@@ -1184,9 +1403,15 @@ class Panel(QWidget):
         elif self.route_error:
             msg = "路线计算异常，已关闭推荐。地图继续更新。"
         elif self.prefs["demand"]:
-            msg = "Xbox View 或 " + self.keys["again"] + " 唤醒识图，关图后保留最近定位。"
+            msg = (
+                "Xbox View 或 " + self.keys["again"] + " 唤醒识图，关图后保留最近定位。"
+            )
         else:
-            msg = "开图时更新，关图保留最近定位。双人定位不动时，请指定我的颜色。"
+            msg = (
+                "已暂停识图、计时和语音提醒。"
+                if self.in_hall
+                else "开图时更新，关图保留最近定位。双人定位不动时，请指定我的颜色。"
+            )
         self.note.setText(msg)
 
     def editkeys(self):
@@ -1215,10 +1440,14 @@ class Panel(QWidget):
             dlg.accept()
 
         grid.addWidget(
-            btn("恢复默认", lambda: [c.setCurrentText(KEYS[n]) for n, c in fields.items()]),
+            btn(
+                "恢复默认",
+                lambda: [c.setCurrentText(KEYS[n]) for n, c in fields.items()],
+            ),
             11,
             0,
         )
+        grid.addWidget(label("F2 / F3 留给 Discord，F4 留给游戏。"), 10, 0, 1, 4)
         grid.addWidget(btn("保存", save), 11, 3)
         dlg.exec()
 
@@ -1227,16 +1456,24 @@ class Panel(QWidget):
             return
         tmp = PATH.with_suffix(".tmp")
         tmp.write_text(
-            json.dumps({**self.prefs, "keys": self.keys}, ensure_ascii=False, indent=2), "utf8"
+            json.dumps({**self.prefs, "keys": self.keys}, ensure_ascii=False, indent=2),
+            "utf8",
         )
         tmp.replace(PATH)
 
     def change(self, k, v):
         self.prefs[k] = v
+        if k == "follow_f4":
+            self.coop.render()
         self.refresh()
         self.save()
 
     def action(self, name):
+        if name == "sync":
+            self.toggle_clock("手动快捷键")
+            return
+        if self.in_hall and name in ("day", "skip", "undo", "again", "next"):
+            return
         if name in ("skip", "undo", "key", "details") and not self.prefs["route"]:
             return
         if name == "route":
@@ -1283,7 +1520,13 @@ class Panel(QWidget):
         )
         self.route_toggle.setChecked(route)
         for setting, control, title in (
-            ("voice", self.voice_toggle, "离线语音" if self.speaker.offline and self.speaker.pack else "系统语音"),
+            (
+                "voice",
+                self.voice_toggle,
+                "离线语音"
+                if self.speaker.offline and self.speaker.pack
+                else "系统语音",
+            ),
             ("finder", self.finder_toggle, "找钥匙"),
         ):
             control.setText(title + "  " + self.keys[setting])
@@ -1294,20 +1537,32 @@ class Panel(QWidget):
         self.timer_toggle.setText("缩圈倒计时  " + self.keys["timer"])
         self.timer_toggle.setChecked(self.prefs["timer"])
         self.wallet_button.setText(
-            "升级差额  " + self.keys["wallet"] + ("  ·  仅持续模式" if self.prefs["demand"] else "")
+            "升级差额  "
+            + self.keys["wallet"]
+            + ("  ·  仅持续模式" if self.prefs["demand"] else "")
         )
         self.wallet_button.setChecked(self.prefs["wallet"])
-        if not on or not self.prefs["wallet"] or self.prefs["demand"] or self.wallet_time < 0:
+        if (
+            not on
+            or not self.prefs["wallet"]
+            or self.prefs["demand"]
+            or self.wallet_time < 0
+        ):
             self.wallet_time = -100
             self.wallet_status.setText(self.wallet_idle())
-        if on and self.prefs["wallet"] and not self.prefs["demand"] and not self.testing:
+        if (
+            on
+            and self.prefs["wallet"]
+            and not self.prefs["demand"]
+            and not self.testing
+        ):
             self.scan.wallet.set()
         else:
             self.scan.wallet.clear()
             self.wallet_hud.hide()
         self.first_toggle.setChecked(self.prefs["first"])
         self.update_tide(time.monotonic())
-        self.routebox.setVisible(route)
+        self.routebox.setVisible(route and not self.in_hall)
         self.recover.setText("重新识别  " + self.keys["again"])
         self.statusnote()
         if route:
@@ -1325,15 +1580,25 @@ class Panel(QWidget):
         for n, b in self.rbuttons.items():
             if n != "day":
                 b.setChecked(self.prefs[n] and (n != "details" or self.prefs["route"]))
-            title = {"route": "路线", "day": "切换天数", "key": "含监牢", "details": "游戏清单"}[n]
+            title = {
+                "route": "路线",
+                "day": "切换天数",
+                "key": "含监牢",
+                "details": "游戏清单",
+            }[n]
             b.setText(title + "  " + self.keys[n])
-        self.rbuttons["key"].setToolTip("两天合计最多安排一座监牢，需要石剑钥匙。新地图默认关闭。")
+        self.rbuttons["key"].setToolTip(
+            "两天合计最多安排一座监牢，需要石剑钥匙。新地图默认关闭。"
+        )
         self.rbuttons["details"].setToolTip("在游戏地图左侧显示当天清单")
         self.syncplan()
         for name, b in self.buttons.items():
             b.setChecked(self.prefs[name])
             b.setText(
-                ("●  " if self.prefs[name] else "○  ") + LAYERS[name] + "      " + self.keys[name]
+                ("●  " if self.prefs[name] else "○  ")
+                + LAYERS[name]
+                + "      "
+                + self.keys[name]
             )
         if not on:
             self.scan.paused.set()
@@ -1353,16 +1618,24 @@ class Panel(QWidget):
         if isinstance(self.sender(), Scan) and self.sender() is not self.scan:
             return
         state, region, t, opts, born = data
-        if not self.prefs["on"]:
+        if self.in_hall or not self.prefs["on"]:
             return
         if self.sender() is self.scan and born and born < self.min_capture:
             return
         family = getattr(opts, "family", None)
         strong = getattr(opts, "confident", False)
         same_match = bool(born and self.born == born)
-        if opts and born and not same_match and self.seed is not None and family is not None:
+        if (
+            opts
+            and born
+            and not same_match
+            and self.seed is not None
+            and family is not None
+        ):
             # A fresh lock does not by itself imply a new expedition.
-            different = bool(strong and self.family is not None and self.family != family)
+            different = bool(
+                strong and self.family is not None and self.family != family
+            )
             previous_finished = self.run.day3 and strong and self.seed != opts[0][0]
             if different or previous_finished:
                 fresh = self.preview.base
@@ -1370,13 +1643,17 @@ class Panel(QWidget):
                 self.preview.base = fresh
                 self.map_at = time.monotonic()
                 if not self.testing:
-                    logging.warning("New expedition: changed confirmed map family or finished run")
+                    logging.warning(
+                        "New expedition: changed confirmed map family or finished run"
+                    )
             else:
                 same_match = True
         if strong and family is not None:
             self.family = family
         if born and self.born != born:
-            self.index = next((i for i, (s, _) in enumerate(opts) if s == self.user_choice), 0)
+            self.index = next(
+                (i for i, (s, _) in enumerate(opts) if s == self.user_choice), 0
+            )
             self.born = born
         self.live = data
         self.next.setEnabled(len(opts) > 1)
@@ -1406,7 +1683,11 @@ class Panel(QWidget):
                         )
                     else:
                         # The timer does not depend on route catalog coverage.
-                        if self.run.seed is not None and self.run.seed != seed and not same_match:
+                        if (
+                            self.run.seed is not None
+                            and self.run.seed != seed
+                            and not same_match
+                        ):
                             self.run = Run()
                         self.run.seed = seed
                         self.run.plan = self.run.base = None
@@ -1414,11 +1695,14 @@ class Panel(QWidget):
                     self.run.which = self.color.currentText()
                     self.prefs["day"] = self.run.day
                 self.seed = seed
-                self.source.setText(f"  本局  #{seed}" + ("" if self.confirmed else " · 待核对"))
+                self.source.setText(
+                    f"  本局  #{seed}" + ("" if self.confirmed else " · 待核对")
+                )
                 if (
                     self.seed is not None
                     and self.preview.pins
-                    and any(p.landmark for p in self.preview.pins) != any(p.landmark for p in pins)
+                    and any(p.landmark for p in self.preview.pins)
+                    != any(p.landmark for p in pins)
                 ):
                     self.preview.transform(1, 0, 0)
                 self.preview.pins = pins
@@ -1437,12 +1721,18 @@ class Panel(QWidget):
                             (2.35, -235, -805),
                             "进城可选两翼黑刀路线，城内深处是艾丝缇。龙人士兵位于水道。",
                         ),
-                        "雪山": ((2.35, -205, -106), "多个冰龙标记表示同一条冰龙的出没范围。"),
+                        "雪山": (
+                            (2.35, -205, -106),
+                            "多个冰龙标记表示同一条冰龙的出没范围。",
+                        ),
                         "火山": (
                             (2.25, -470, -155),
                             "沿火山口往下，火焰主教和熔岩土龙位于不同高度。",
                         ),
-                        "腐败森林": ((2.35, -820, -740), "放大查看东南区域的首领和腐败营地。"),
+                        "腐败森林": (
+                            (2.35, -820, -740),
+                            "放大查看东南区域的首领和腐败营地。",
+                        ),
                     }[region_name]
                     self.city.setText("放大" + region_name)
                     self.city.setToolTip(tip + " 位置仅供参考，点 1× 看全图。")
@@ -1486,6 +1776,11 @@ class Panel(QWidget):
         self.hide_to_tray()
 
     def stop(self):
+        self.f4watch.stop()
+        self.coop.poll.stop()
+        if self.coop.job:
+            self.coop.job.finished.disconnect()
+            self.coop.job.wait()
         self.remember()
         self.speaker.stop()
         self.hot.close()
@@ -1500,7 +1795,8 @@ class Panel(QWidget):
             logging.warning("Closing Atlas with stalled capture")
             logging.shutdown()
             os._exit(0)
-        self.qt.quit()
+        # Explicit Exit must not be vetoed by the title-bar close-to-tray handler.
+        self.qt.exit(0)
 
 
 if __name__ == "__main__":

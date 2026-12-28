@@ -36,13 +36,22 @@ class DayVotes:
     def __init__(self):
         self.prev = self.reported = None
         self.at = self.sent = -100
+        self.misses = 0
 
     def see(self, hit, now):
         if not hit:
+            self.misses += 1
+            # A distinct DAY 1 can follow an early quit even at level 1.
+            # A frozen banner or a couple of dropped frames cannot re-arm it.
+            if self.reported == 1 and self.misses >= 3 and now - self.at >= 5:
+                self.reported = None
             return None
+        if hit == 1 and now - self.at > 22:
+            self.reported = None
+        self.misses = 0
         match = hit == self.prev and now - self.at < 1.35
         self.prev, self.at = hit, now
-        if match and (hit != self.reported or now - self.sent > 22):
+        if match and hit != self.reported:
             self.reported, self.sent = hit, now
             return hit
         return None

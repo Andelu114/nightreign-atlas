@@ -1,119 +1,70 @@
-# Nightreign Atlas · 黑夜君临随动地图
+# Nightreign Atlas · 黑夜君临随动地图 3.9.0
 
-Windows 桌面助手，适合两人组队、一边用手柄玩一边看副屏。打开游戏地图时，助手会标记教堂、据点、野外首领和两夜的首领位置。关图后，副屏保留最近一次定位，右上角继续显示缩圈倒计时。
+[下载发布包](https://github.com/Andelu114/nightreign-atlas/releases) · Windows 10/11 x64 · 简体中文 · 无需 DLC
 
-**[下载当前源码 ZIP](https://github.com/Andelu114/nightreign-atlas/archive/refs/heads/main.zip)** · Windows 10/11 x64 · 简体中文 · 游戏本体即可使用
+打开游戏地图，助手会识别本局地图，在游戏和副屏标出教堂、监牢、首领与夜圈。关图后副屏保留上次定位，游戏内可查看缩圈倒计时和升级还差多少卢恩。助手通过画面识别工作，无法在关图后持续追踪坐标。
 
-## 3.8.2 离线语音支持
+## 快速开始
 
-- 使用 F2 开关语音。在「布局」中可选择 8 个场景试听，再点一次停止。系统需有可用的 Windows 中文语音或自备匹配的离线音频。
-- 公开版不含配音录音。没有匹配的语音包时，助手使用 Windows 中文语音。关闭「优先使用离线语音包」并保存，也可以直接使用系统语音。
-- 自备语音包时，在 Start.cmd 同级创建 doubao 文件夹，将 voice-lines.json 复制到该文件夹并改名为 lines.json。将有使用授权的 24 kHz 单声道 16 位 PCM WAV 放在同一文件夹，文件名对应表中的标识，例如 one0.wav。动态方位、距离和倒计时片段见 atlas_doubao.py。重启助手后试听。
-- 从 3.5 升级建议解压到新文件夹，双击新目录的 Start.cmd。旧版可留作备份。
+1. 退出旧助手，包括托盘里的实例。把 ZIP 完整解压到有写入权限、准备长期使用的新文件夹，例如 `D:\NightreignAtlas`。无需放进游戏目录。
+2. 双击 **Start.cmd**。首次启动需要联网，请等依赖和地图资源下载完。安装目录里的 `.venv` 和 `.atlas-tools` 由启动器管理，初始化后请保留在原路径。
+3. 推荐使用 16∶9 无边框窗口。进入远征后打开地图，缩到全图并让自己的图标保持可见约一秒。识别结果接近时，核对后点「确认此图」。双人定位不准时，在副屏指定「我的颜色」。
+4. 点「布局」调整计时、卢恩差额、情报卡和路线清单的位置、大小与透明度。点「图层与按键」修改快捷键。关闭窗口会收起到托盘，完全退出请点「退出」。
 
-## 3.8.1 卢恩显示修复
+**地图助手可以单独使用。** 朋友无需安装助手。持续识别模式下，回到圆桌厅堂后会尝试清空上局并显示待机。中途退局后若旧标记仍在，点「新一局」并重开全图。选择「仅开图识别」可用 Xbox 手柄 View 键唤醒，此模式停用圆桌、卢恩、战斗和天数自动识别。
 
-- 适配 4K 宽字距 HUD。余额动画期间短暂提示正在核对卢恩，连续两次读数一致后更新差额，避免保留旧数值。沿用 3.8 的快捷键和布局设置。
+## 无缝联机管理
 
-## 3.8 更新
+<img src="manager.png" width="480" alt="无缝联机管理面板，包括启动入口、难度倍率和备份选项">
 
-- 确认地图后，游戏开图情报卡和副屏显示夜王及两夜首领的常规形态伤害建议，含相对低抗性。特殊事件按布局预告，未必触发。金色菱形标出 1–3 个宝藏参考点，绿色甲虫标出可能刷新护符虫的区域。虫点不保证刷新，特殊地形会略去部分区域。
-- 点「布局」拖动计时、卢恩差额、开图情报和路线清单，分别调整大小和不透明度。保存后生效。副屏位置在正常退出或收起时保存。可在布局中试听语音，开关首圈和靠近提醒。靠近提醒要求最近 2.5 秒内取得定位。
-- F2 控制中文语音。按事件播报，不限总次数。同一触发去重，语音重叠时缩圈优先。支持当天首领和方位、特殊事件预告、两次缩圈前约 45 秒、附近宝藏、可选虫点和第三天夜王。定位超过 25 秒只报缩圈时间，估算计时不报缩圈。切出、暂停、未确认地图时静音。
+- 需要联机的玩家请各自安装兼容的 [Seamless Co-op](https://www.nexusmods.com/eldenringnightreign/mods/3)，使用相同版本。发布包不含该 Mod。助手会查找本机 Steam 游戏库。未安装或找不到配置时，无缝启动按钮不可用。
+- 在「无缝联机管理」选择启动官方版或无缝联机。游戏运行时请先退出再切换。调整联机倍率并保存时，助手会先备份 `nrsc_settings.ini`。
+- 官方存档 `.sl2` 与无缝存档 `.co2` 各自独立。通过助手启动前、助手检测到游戏退出后会尝试备份。请让助手运行到备份完成。也可在退出游戏后点「立即备份」，在 `%LOCALAPPDATA%\Nightreign Atlas\Backups` 查看备份。
+- 模式依据本次启动后的存档写入判断。识别为无缝联机后，房主或单人可启用本机 **F4** 跟随。客机可关闭跟随，在房主暂停和恢复时各按一次 **Ctrl + F11**。跟随依据本机按键，无法确认游戏是否接受暂停。如果计时偏了，使用「校时」修正。助手不会控制游戏缩圈或首领生成。
 
-## 3.7 更新
+## 地图与语音
 
-- 新远征优先通过 DAY 1 横幅重置。持续识别还会检查稳定回到等级 1、已确认的地形或夜王变化等信号。仅重新识图或切换候选不会重置同局计时。仍有残留时点「新一局」并重新开全图。
-- 封印监牢用淡紫色「牢」标出，优先显示首领名。副屏支持放大特殊地形。新增[雪山](https://thefifthmatt.github.io/nightreign/caligo/262.html)与[火山](https://thefifthmatt.github.io/nightreign/libra/187.html)参考位置。冰龙标记代表同一条龙的出没区域。
-- 中文语音的最新规则见上方 3.8 说明。
-- **F3** 控制副屏找钥匙。① 为可能有石剑钥匙的要塞或大教堂，② 为推荐监牢。手持钥匙与宝箱状态无法自动判定，点「换一处」可切换候选。参考[石剑钥匙攻略](https://www.pcgamer.com/games/rpg/elden-ring-nightreign-stonesword-key-locations/)。远近按地图直线估算，地形和战斗会增加耗时。
-- 识图分数接近时，核对地图后点「确认此图」，也可按 Shift + F6 换一张。未确认地图时不播报、不推荐钥匙路线。
+- 双人路线默认关闭。找钥匙时，① 表示有机会取得石剑钥匙的要塞或大教堂，② 表示推荐监牢。距离按直线估算，助手无法确认宝箱是否已开。
+- 监牢标注首领名，副屏支持放大隐城。金色菱形代表宝藏参考点，绿色甲虫代表掉护符的粪金龟候选区域。事件、弱点与点位仅供参考，实际刷新以游戏为准。
+- 卢恩数字变化后会等待读数稳定再显示升级差额。未识别时可在副屏查看状态或打开「升级计算器」。
+- 语音按事件触发并去重，不限总次数。可在「布局」中试听。公开包使用已安装的 Windows 中文语音，未附带个人录音。
+- 若有授权的离线语音，在 `Start.cmd` 同级新建 `doubao` 文件夹，把 `voice-lines.json` 复制进去并改名为 `lines.json`。将对应的 24 kHz、16 位、单声道 PCM WAV 放在同一目录，例如 `one0.wav`。动态片段见 `atlas_doubao.py`。重启助手，启用「优先使用离线语音包」后试听。
 
-## 3.6 更新
+![游戏内缩圈倒计时](countdown.png)
+![升级差额提示](wallet.png)
 
-- 在隐城和周边新增 9 处固定首领与精英遭遇标记。识图后点「放大隐城」查看，点 1× 回全图。红色圆环为[参考位置](https://thefifthmatt.github.io/nightreign/fulghor/235.html)，不能判断目标是否存活。鼠标悬停在副屏点位上可查看名称。
-- 持续识别模式下自动校准等级与卢恩的位置和亮度。数字稳定后，游戏内与副屏都会显示差额。如果没出现，先看副屏下方「卢恩」一行的状态，也可用「升级计算器」手动核算。
-- 只在游戏前台工作。关图后继续检测可见的数字，战术地图保留最近定位。切换「仅开图识别」可减少采集。
+## 默认快捷键
 
-### 游戏内提示
-
-倒计时已移到卢恩栏左侧。持续识别模式下，余额下方会多一行小字。浅金色表示升到下一级还差多少卢恩，青绿色表示已经够升级。15 级显示「已满级」。按 **F4** 可以单独隐藏或恢复这行提示。
-
-![卢恩不足与足够升级时的界面示意](wallet.png)
-
-助手根据游戏左上角的等级、右上角的余额和[普通远征升级费用](https://baspla.github.io/nightreign/)计算差额。请保持这两处数字可见，建议使用默认 HUD 和 16∶9、1080p 或更高分辨率。数字跳动或识别不稳定时，提示会暂时隐藏。识别结果仅供参考。
-
-![缩圈倒计时在平时、最后 30 秒和最后 10 秒的显示效果](countdown.png)
-
-## 第一次使用
-
-1. 安装 [Python 3.13 Windows 64 位版](https://www.python.org/downloads/windows/)，保留 Python 启动器。
-2. 将 ZIP 完整解压到有写入权限的独立文件夹。无需放进游戏目录。
-3. 双击 **Start.cmd**。首次启动会在当前文件夹创建 Python 虚拟环境，从 PyPI 安装依赖，并从 GitHub 下载和校验固定版本的地图识别组件。首次下载较大，请等窗口完成初始化。
-4. 让游戏保持在前台，建议使用 16∶9 无边框窗口。进入远征后，把游戏地图缩到最远，停留 1–2 秒。看到地图编号后即可正常缩放和拖动。
-5. 双人图标同时出现时，用副屏下方的「我的颜色」指定自己。只有想使用助手的人需要安装。
-
-## 游戏中常用的操作
-
-| 按键 | 作用 |
+| 按键 | 功能 |
 | --- | --- |
-| Shift + F7 / Shift + F8 | 开关宝藏 / 护符虫候选 |
-| F2 | 开关中文语音 |
-| F3 | 开关副屏找钥匙 |
-| F4 | 显示或隐藏升级差额提示，默认开启 |
-| F5 | 显示或隐藏游戏内缩圈倒计时 |
+| F2、F3 | 留给 Discord |
+| F4 | 留给游戏，可选跟随本机暂停 |
+| Ctrl + F11 | 仅暂停或恢复助手计时 |
+| Ctrl + F7、F8、F9（均按住 Ctrl） | 分别开关语音、找钥匙、升级差额 |
+| F5 | 缩圈倒计时 |
 | F6 | 暂停识别并隐藏图层，再按恢复 |
-| F7 | 开关双人路线推荐，初始关闭 |
-| F8 | 切换 DAY 1 和 DAY 2 |
-| F9 / Shift + F9 | 显示路线清单 / 允许安排一座监牢 |
-| F10 / Shift + F10 | 跳过下一站 / 撤销跳过 |
-| Shift + F1 至 F4 | 分别切换夜圈、教堂、首领和据点 |
-| Shift + F5 / Shift + F6 | 重新识图 / 切换候选地图 |
+| F7、F8 | 开关路线、切换天数 |
+| F9、Shift + F9 | 路线清单、允许安排一座监牢 |
+| F10、Shift + F10 | 跳过下一站、撤销跳过 |
+| Shift + F1 | 夜圈 |
+| Ctrl + F5、Ctrl + F6、Ctrl + F10 | 教堂、首领、据点 |
+| Shift + F5、Shift + F6 | 重新识图、切换候选地图 |
+| Shift + F7、Shift + F8 | 宝藏、护符虫候选点 |
 
-快捷键可在「图层与按键」中修改。想减少采集时，选「仅开图识别」，用 Xbox 手柄的 View 键唤醒。此模式会停用升级差额提示，以及天数和战斗的自动识别。关闭窗口会收起到托盘，需彻底退出时请点「退出」。
+## 安装排查
 
-### 怎么读缩圈提示
+启动器优先使用已安装的 64 位 Python 3.13。未找到时会下载并校验 [uv 0.9.18](https://github.com/astral-sh/uv/releases/tag/0.9.18)，在当前文件夹安装独立的 Python 3.13.11。依赖来自 PyPI，识图组件来自固定版本的上游仓库。首次安装需能访问这些站点。
 
-- 从 DAY 横幅开始计时，首圈在 04:30 开始、07:30 结束，二圈在 11:00 开始、14:00 结束。最后 30 秒变黄，最后 10 秒变红。漏掉横幅时从首次识图估算，点击「校时」即可对齐游戏提示。
-- DAY 1 的青色四角标记指向第一夜首领所在的圈内参考点。[同一地图布局可能有不同的首圈](https://thefifthmatt.github.io/nightreign/)，完整边界请看游戏里的白圈。
-- 选择路线推荐后，助手会按最近位置和预计剩余时间规划下一站。战斗结束判断可能出错，可以手动跳过或撤销。关闭推荐会停止路线重算，普通标记和倒计时仍可用。
+如果地图资源下载失败，手动下载[固定版本的上游 ZIP](https://codeload.github.com/NeuraXmy/nightreign-overlay-helper/zip/4a6bc6aaf8269e191ab80f67fadc02f78448b09c)，保留压缩格式，改名为 `upstream.zip` 放在 `Start.cmd` 旁，再运行启动器。脚本会校验 SHA-256。
 
-### 识图停住了怎么办
-
-先确认 F6 已开启，游戏在前台，地图无遮挡。退回完整地图按 Shift + F5，保持静止 1–2 秒。新远征若残留旧图，请点「新一局」。如果只有玩家位置没动，检查「我的颜色」。
-
-## 工作方式与限制
-
-助手在本机识别游戏窗口的局部画面，不读取游戏进程内存、不注入 DLL、不改游戏文件或存档。关闭地图后无法持续取得玩家坐标。游戏更新、HDR、遮挡和显示缩放都可能影响识别。第三方工具没有官方联机安全保证，请自行查阅[游戏服务条款](https://nightreign.eldenring.jp/termsofservice_en.html)。
-
-## 手动安装与回放测试
-
-在解压目录打开 PowerShell，运行以下命令。首次安装成功后可直接用最后一行启动。
+在解压目录打开 PowerShell，可单独准备环境并检测识图组件。最后两条命令用于离线回归测试，测试前请退出运行中的助手。
 
 ```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
-.\.venv\Scripts\python.exe setup_assets.py
-.\.venv\Scripts\pythonw.exe -E -s atlas.pyw
-```
-
-如资源下载失败，可从[固定提交的源码 ZIP](https://codeload.github.com/NeuraXmy/nightreign-overlay-helper/zip/4a6bc6aaf8269e191ab80f67fadc02f78448b09c)手动下载，再给 `setup_assets.py` 加上 `--archive 文件路径`。脚本会检查 SHA-256 校验值。
-
-测试前请退出助手，避免全局快捷键冲突。测试使用上游样本和模拟画面，结果写入 `local/`。
-
-```powershell
-.\.venv\Scripts\python.exe atlas_tests.py
-.\.venv\Scripts\python.exe atlas_tide_tests.py
-.\.venv\Scripts\python.exe atlas_wallet_tests.py
-.\.venv\Scripts\python.exe atlas_companion_tests.py
-.\.venv\Scripts\python.exe atlas_intel_tests.py
-.\.venv\Scripts\python.exe atlas_expedition_tests.py
-.\.venv\Scripts\python.exe atlas_city_tests.py
-.\.venv\Scripts\python.exe atlas_replay_tests.py
-.\.venv\Scripts\python.exe atlas_freeze_tests.py
-.\.venv\Scripts\python.exe atlas_duo_tests.py
+.\Start.cmd --check
+.\.venv\Scripts\python.exe atlas_coop_tests.py
+.\.venv\Scripts\python.exe atlas_hall_tests.py
 ```
 
 ## 许可与致谢
 
-基于 [NeuraXmy / Nightreign Overlay Helper v1.1.2](https://github.com/NeuraXmy/nightreign-overlay-helper/tree/v1.1.2) 的识别模块和数据。感谢 Fuwish 提供地图数据支持。项目采用 [AGPL-3.0-only](LICENSE)，来源和改动见 [NOTICE.md](NOTICE.md)。
+采用 [AGPL-3.0-only](LICENSE)。识别模块和数据基于 [NeuraXmy / Nightreign Overlay Helper v1.1.2](https://github.com/NeuraXmy/nightreign-overlay-helper/tree/v1.1.2)。感谢 Fuwish 提供地图数据支持。详见 [NOTICE.md](NOTICE.md) 和 [更新说明](CHANGELOG.md)。

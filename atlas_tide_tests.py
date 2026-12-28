@@ -1,5 +1,6 @@
 """Clock regression checks, no game, desktop capture or input required."""
 
+from atlas_images import read_bgr
 import os, runpy, time
 from pathlib import Path
 from unittest.mock import patch
@@ -69,7 +70,7 @@ try:
     pins = make_pins(info, pat)
     w.setcatalog({12: (collect(info, pat)[1], pat.earth_shifting)})
     rgb = cv2.cvtColor(
-        cv2.resize(cv2.imread(str(ROOT / "samples/12.jpg")), (750, 750)), cv2.COLOR_BGR2RGB
+        cv2.resize(read_bgr(str(ROOT / "samples/12.jpg")), (750, 750)), cv2.COLOR_BGR2RGB
     )
     w.cachemap((now, rgb))
     w.updateLive(("已定位", None, ID, [(12, pins)], now))

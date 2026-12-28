@@ -1,5 +1,6 @@
 """Phase 3 replay suite. Uses the installed samples, plus optional upstream test data in WORKDIR."""
 
+from atlas_images import read_bgr
 from pathlib import Path
 import time, os, runpy, math
 import cv2, numpy as np
@@ -15,7 +16,7 @@ tests = out / "upstream/tests/data"
 
 
 def load(pic):
-    return cv2.cvtColor(cv2.imread(str(pic)), cv2.COLOR_BGR2RGB)
+    return cv2.cvtColor(read_bgr(str(pic)), cv2.COLOR_BGR2RGB)
 
 
 cases = {

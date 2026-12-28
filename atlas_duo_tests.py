@@ -1,5 +1,6 @@
 """Exercise saved route data, preview and overlay locally, without the game."""
 
+from atlas_images import read_bgr
 import sys, os, runpy, json, math
 from pathlib import Path
 from atlas_routes import load_plans, collect, LIMIT, LORDS
@@ -89,7 +90,7 @@ try:
         import cv2
 
         sample = Path(__file__).resolve().parent / "samples" / (seed + ".jpg")
-        rgb = cv2.cvtColor(cv2.resize(cv2.imread(str(sample)), (750, 750)), cv2.COLOR_BGR2RGB)
+        rgb = cv2.cvtColor(cv2.resize(read_bgr(str(sample)), (750, 750)), cv2.COLOR_BGR2RGB)
         panel.cachemap((p.id, rgb))
         panel.updateLive(("Test", None, None, [(p.id, pins)], p.id))
         assert not panel.preview.base.isNull()

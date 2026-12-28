@@ -1,4 +1,4 @@
-# Nightreign Atlas 3.8.2
+# Nightreign Atlas 3.9.0
 
 Nightreign Atlas is an unofficial Windows companion for ELDEN RING NIGHTREIGN.
 The Atlas source is distributed under the GNU Affero General Public License, version 3 only. See LICENSE.
@@ -10,6 +10,8 @@ The Atlas source is distributed under the GNU Affero General Public License, ver
 The setup script retrieves selected files from that pinned upstream source archive and saves the upstream license and README under src. Python and third-party packages are installed separately and retain their respective licenses.
 
 ## Atlas changes
+
+Version 3.9.0 includes the Roundtable standby and reset behavior introduced in 3.8.3. It adds an optional local manager for an existing Seamless Co-op installation, save snapshots, F4 clock following and revised bindings. Neither the game nor Yui’s Seamless Co-op is distributed with this project. The Windows setup can download [uv](https://github.com/astral-sh/uv/releases/tag/0.9.18) and a managed CPython installation if Python 3.13 is missing. The launch code discovers Steam libraries on this PC and does not upload game data.
 
 Version 3.8.2 adds optional local PCM playback with Windows speech fallback. Voice recordings are not included.
 

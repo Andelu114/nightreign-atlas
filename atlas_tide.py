@@ -17,6 +17,7 @@ class Tide:
     remaining: int
     duration: int
     source: str
+    paused: bool = False
 
     @property
     def label(self):
@@ -28,6 +29,8 @@ class Tide:
 
     @property
     def color(self):
+        if self.paused:
+            return "#FFCC65"
         if self.remaining <= 10:
             return "#FF776A"
         if self.remaining <= 30:
@@ -42,7 +45,14 @@ def tide(run, now):
     start = 0
     for i, (end, _) in enumerate(PHASES):
         if elapsed < end:
-            return Tide(run.day + 1, i, end - elapsed, end - start, run.mode.get(run.day, "估算"))
+            return Tide(
+                run.day + 1,
+                i,
+                end - elapsed,
+                end - start,
+                run.mode.get(run.day, "估算"),
+                getattr(run, "pause_at", None) is not None,
+            )
         start = end
     return None
 
@@ -84,7 +94,11 @@ def draw_clock(p, width, height, state):
             value,
         )
 
-    source = {"横幅": "", "校准": "校准", "手动": "手动", "估算": "估算"}.get(state.source, "估算")
+    source = {"横幅": "", "校准": "校准", "手动": "手动", "估算": "估算"}.get(
+        state.source, "估算"
+    )
+    if state.paused:
+        source = "已暂停"
     text((22, 5, 112, 22), f"DAY {state.day}   {source}", 14, QColor("#D4E4EB"))
     text((21, 24, 114, 31), state.label, 21, QColor("#FFFFFF"))
     text((124, 3, 130, 55), state.clock, 44, c, True)
@@ -92,7 +106,9 @@ def draw_clock(p, width, height, state):
     p.setBrush(QColor("#394C59"))
     p.drawRoundedRect(QRectF(20, 59, 228, 4), 2, 2)
     p.setBrush(c)
-    p.drawRoundedRect(QRectF(20, 59, max(3, 228 * state.remaining / state.duration), 4), 2, 2)
+    p.drawRoundedRect(
+        QRectF(20, 59, max(3, 228 * state.remaining / state.duration), 4), 2, 2
+    )
     p.restore()
 
 

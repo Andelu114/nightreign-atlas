@@ -32,7 +32,8 @@ def replan(base, day, origin, elapsed, pool, earth, done, key, old=None, cancel=
         s
         for s in available
         if permitted(s)
-        and elapsed + s.cost + travel(origin, s.xy, earth) + travel(s.xy, target, earth) <= limit
+        and elapsed + s.cost + travel(origin, s.xy, earth) + travel(s.xy, target, earth)
+        <= limit
     ]
     n = len(pool)
     coords = [s.xy for s in pool] + [origin]
@@ -50,7 +51,9 @@ def replan(base, day, origin, elapsed, pool, earth, done, key, old=None, cancel=
             for j, s in enumerate(pool):
                 if j in path:
                     continue
-                if s.kind == "cellar" and not (castle or i != n and pool[i].kind == "castle"):
+                if s.kind == "cellar" and not (
+                    castle or i != n and pool[i].kind == "castle"
+                ):
                     continue
                 med = s.kind == "flask"
                 if med and flasks >= 2:
@@ -98,7 +101,10 @@ def replan(base, day, origin, elapsed, pool, earth, done, key, old=None, cancel=
                     gear or s.affinity == weak,
                     spent or gaol,
                 )
-                if tag not in nxt or state[0] - 0.05 * end > nxt[tag][0] - 0.05 * nxt[tag][1]:
+                if (
+                    tag not in nxt
+                    or state[0] - 0.05 * end > nxt[tag][0] - 0.05 * nxt[tag][1]
+                ):
                     nxt[tag] = state
         beam = heapq.nlargest(
             14, nxt.values(), key=lambda s: s[0] - 0.04 * s[1] - 0.025 * back[s[2][-1]]
@@ -106,7 +112,16 @@ def replan(base, day, origin, elapsed, pool, earth, done, key, old=None, cancel=
         if not beam:
             break
     route = [
-        dict(xy=origin, name="定位点", kind="player", seconds=0, stay=0, travel=0, aff="", risk=0)
+        dict(
+            xy=origin,
+            name="定位点",
+            kind="player",
+            seconds=0,
+            stay=0,
+            travel=0,
+            aff="",
+            risk=0,
+        )
     ]
     for i in best[1]:
         s = pool[i]
@@ -124,6 +139,7 @@ class Run:
         self.seed = None
         self.day = 0
         self.starts = {}
+        self.pause_at = None
         self.mode = {}
         self.done = {}
         self.history = {}
@@ -143,6 +159,8 @@ class Run:
         self.logs = []
 
     def setday(self, day, now, source="手动"):
+        if day != self.day or source == "横幅":
+            self.resume(now)
         if day != self.day:
             self.pos = self.trial = self.pending = None
             self.fight = False
@@ -185,11 +203,32 @@ class Run:
         self.base = options[int(self.key)]
         self.dirty = True
 
+    def resume(self, now):
+        if self.pause_at is None:
+            return
+        if self.day in self.starts:
+            self.starts[self.day] += max(0.0, now - self.pause_at)
+        self.pause_at = None
+        self.dirty = True
+
+    def toggle_pause(self, now):
+        if self.pause_at is not None:
+            self.resume(now)
+        elif self.day in self.starts and not self.day3 and self.elapsed(now) < 840:
+            self.pause_at = now
+        else:
+            return False
+        return True
+
     def elapsed(self, now):
+        if self.pause_at is not None:
+            now = self.pause_at
         # Keep exact phase boundaries stable when subtracting fractional timestamps.
         return max(0, int(now - self.starts.get(self.day, now) + 1e-7))
 
     def calibrate(self, seconds, now):
+        if self.pause_at is not None:
+            now = self.pause_at
         self.starts[self.day] = now - max(0, min(840, self.elapsed(now) + seconds))
         self.mode[self.day] = "校准"
         self.dirty = True
@@ -253,13 +292,17 @@ class Run:
     def autoclear(self, p, now):
         if not self.base or self.day3:
             return False
-        if math.dist(p, self.base["days"][self.day][-1]["xy"]) < 34 and self.elapsed(now) > 550:
+        if (
+            math.dist(p, self.base["days"][self.day][-1]["xy"]) < 34
+            and self.elapsed(now) > 550
+        ):
             return False
         matches = sorted(
             (
                 (math.dist(p, s.xy), i, s)
                 for i, s in enumerate(self.pool)
-                if s.kind in ("boss", "poi", "gaol", "cellar", "castle") and s.xy not in self.done
+                if s.kind in ("boss", "poi", "gaol", "cellar", "castle")
+                and s.xy not in self.done
             ),
             key=lambda u: u[0],
         )
@@ -292,7 +335,9 @@ class Run:
     def due(self, now):
         if self.dirty or not self.plan or self.options[int(self.key)] is not self.base:
             return True
-        moved = self.pos and math.dist(self.plan["days"][self.day][0]["xy"], self.pos) > 14
+        moved = (
+            self.pos and math.dist(self.plan["days"][self.day][0]["xy"], self.pos) > 14
+        )
         return now - self.recalc >= (1.4 if moved else 9)
 
     def refresh(self, now, force=False, cancel=None):
@@ -331,7 +376,9 @@ class Run:
             )
             self.plan["assumed"] = not self.pos
             self.plan["omitted"] = set(self.done)
-            self.plan["days"][self.day][0]["name"] = "最近定位" if self.pos else "假定起点"
+            self.plan["days"][self.day][0]["name"] = (
+                "最近定位" if self.pos else "假定起点"
+            )
         return self.plan
 
 
@@ -360,10 +407,22 @@ class RouteJob:
 
     @staticmethod
     def signature(r):
-        return (r.seed, r.day, r.day3, r.key, r.starts.get(r.day), tuple(r.done), r.which)
+        return (
+            r.seed,
+            r.day,
+            r.day3,
+            r.key,
+            r.starts.get(r.day),
+            tuple(r.done),
+            r.which,
+        )
 
     def valid(self, run):
-        return run is self.owner and self.stamp == self.signature(run) and not self.cancel.is_set()
+        return (
+            run is self.owner
+            and self.stamp == self.signature(run)
+            and not self.cancel.is_set()
+        )
 
     def apply(self, run):
         if not self.valid(run):

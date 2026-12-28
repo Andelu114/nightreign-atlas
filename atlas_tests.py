@@ -1,3 +1,4 @@
+from atlas_images import read_bgr
 from pathlib import Path
 import sys, os, time, math
 import numpy as np, cv2
@@ -18,7 +19,7 @@ misses = []
 errors = []
 elapsed = []
 for pic in ("3", "12", "16", "187", "235", "262", "273"):
-    raw = cv2.cvtColor(cv2.imread(str(r / (pic + ".jpg"))), cv2.COLOR_BGR2RGB)
+    raw = cv2.cvtColor(read_bgr(str(r / (pic + ".jpg"))), cv2.COLOR_BGR2RGB)
     rgb = cv2.resize(raw, (1485, 1485))
     reader.reset()
     assert not reader.read(rgb, 10)

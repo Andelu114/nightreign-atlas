@@ -1,5 +1,6 @@
 """Local pixel-only observations for Atlas 3.0. AGPL-3.0-only."""
 
+from atlas_images import read_bgr
 import cv2, numpy as np, math
 from pathlib import Path
 
@@ -110,7 +111,7 @@ class Banner:
     def __init__(self):
         self.templates = []
         for day in range(1, 4):
-            a = cv2.imread(str(PLUG / f"day_timer/templates/chs_{day}.png"))
+            a = read_bgr(str(PLUG / f"day_timer/templates/chs_{day}.png"))
             if a is None:
                 continue
             mask = white(a[:, :, ::-1])

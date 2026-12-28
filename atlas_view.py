@@ -340,6 +340,7 @@ def make_icon():
 
 
 class Preview(QWidget):
+    in_hall = False
     changed = pyqtSignal(float)
 
     def __init__(self, prefs):
@@ -423,7 +424,7 @@ class Preview(QWidget):
             p.drawText(
                 QRectF(0, 0, s, s),
                 Qt.AlignmentFlag.AlignCenter,
-                "等待本局地图\n\n开局将地图缩到全图，停留 1 秒",
+                "圆桌厅堂  ·  待机\n\n出发后自动恢复识别" if self.in_hall else "等待本局地图\n\n开局将地图缩到全图，停留 1 秒",
             )
             p.end()
             return

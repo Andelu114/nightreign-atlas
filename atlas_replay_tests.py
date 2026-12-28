@@ -1,5 +1,6 @@
 """Exercise Scan and UI with in-memory frames, without touching a game or screen."""
 
+from atlas_images import read_bgr
 import runpy, time, sys, os
 from pathlib import Path
 from PyQt6.QtCore import QTimer, QMetaObject, Qt
@@ -23,11 +24,11 @@ class Replay:
         self.i = 0
         self.finished = False
         title = np.zeros((720, 1280, 3), np.uint8)
-        chs = cv2.imread(str(PLUG / "day_timer/templates/chs_1.png"))
+        chs = read_bgr(str(PLUG / "day_timer/templates/chs_1.png"))
         title[368:413, 557:723] = cv2.resize(chs, (166, 45))
         self.add(cv2.resize(title, (2560, 1440)), 10)
         a = np.zeros((1440, 2560, 3), np.uint8)
-        rgb = cv2.imread(str(ROOT / "samples/12.jpg"))
+        rgb = read_bgr(str(ROOT / "samples/12.jpg"))
         a[228:1218, 1454:2444] = cv2.resize(rgb, (990, 990))
         self.add(a, 20)
         self.add(np.zeros_like(a), 6)

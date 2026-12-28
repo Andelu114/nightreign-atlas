@@ -1,5 +1,6 @@
 """Regression tests for long sessions and disabled or stalled routes, using local samples."""
 
+from atlas_images import read_bgr
 import sys, os, time, runpy, logging, threading
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +12,7 @@ from PyQt6.QtWidgets import QApplication
 
 
 def sample(seed):
-    return cv2.resize(cv2.imread(str(ROOT / f"samples/{seed}.jpg")), (990, 990))[:, :, ::-1].copy()
+    return cv2.resize(read_bgr(str(ROOT / f"samples/{seed}.jpg")), (990, 990))[:, :, ::-1].copy()
 
 
 r = Reader()

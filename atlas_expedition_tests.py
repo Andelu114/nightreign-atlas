@@ -1,3 +1,4 @@
+from atlas_images import read_bgr
 import os, runpy, time
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication
@@ -17,7 +18,7 @@ class MockCamera:
 
         def banner(index):
             mat = np.zeros((720, 1280, 3), np.uint8)
-            chs = cv2.imread(str(PLUG / f"day_timer/templates/chs_{index}.png"))
+            chs = read_bgr(str(PLUG / f"day_timer/templates/chs_{index}.png"))
             w = round(chs.shape[1] * 45 / chs.shape[0])
             mat[368:413, 640 - w // 2 : 640 - w // 2 + w] = cv2.resize(chs, (w, 45))
             return cv2.resize(mat, (3840, 2160))
@@ -25,7 +26,7 @@ class MockCamera:
         def sample(i):
             mat = np.zeros((2160, 3840, 3), np.uint8)
             mat[342:1827, 2181:3666] = cv2.resize(
-                cv2.imread(str(ROOT / f"samples/{i}.jpg")), (1485, 1485)
+                read_bgr(str(ROOT / f"samples/{i}.jpg")), (1485, 1485)
             )
             return mat
 

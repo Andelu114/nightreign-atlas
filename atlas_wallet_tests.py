@@ -154,6 +154,6 @@ try:
         assert w.scan.wallet.is_set()
         w.action("on")
         assert not w.scan.wallet.is_set()
-        print("Wallet display, F4, F5, F6, focus loss, timeout and demand mode passed")
+        print("Wallet display, Ctrl+F9, F5, F6, focus loss, timeout and demand mode passed")
 finally:
     w.stop()

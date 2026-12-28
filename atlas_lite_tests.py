@@ -1,5 +1,6 @@
 """Local gameplay readback budget and reduced-area recognition checks."""
 
+from atlas_images import read_bgr
 from PyQt6.QtWidgets import QApplication, QWidget
 from PyQt6.QtCore import Qt
 from atlas_win import hud_roi, map_hint, area, map_pixels
@@ -24,7 +25,7 @@ for width in (1280, 1920, 2560, 3840):
     x, y, w = area(client)
     for f in (ROOT / "samples").glob("*.jpg"):
         cam.screen[y : y + w, x : x + w] = cv2.cvtColor(
-            cv2.resize(cv2.imread(str(f)), (w, w)), cv2.COLOR_BGR2BGRA
+            cv2.resize(read_bgr(str(f)), (w, w)), cv2.COLOR_BGR2BGRA
         )
         h, wide = hud_roi(cam, client, Battle(), False)
         assert wide and map_hint(h), (width, f)
@@ -32,7 +33,7 @@ for width in (1280, 1920, 2560, 3840):
     cam.screen.fill(0)
     cam.pixels = []
     for day in (1, 2, 3):
-        tile = cv2.imread(str(PLUG / f"day_timer/templates/chs_{day}.png"))
+        tile = read_bgr(str(PLUG / f"day_timer/templates/chs_{day}.png"))
         w = round(tile.shape[1] * width / 1707)
         x, y = (width - w) // 2, round(368 * width / 1280)
         h = round(45 * width / 1280)
